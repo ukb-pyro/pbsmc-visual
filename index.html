@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PBSMC — Recursive Pentagon Constraint Map</title>
+<style>
+  :root{
+    --bg:#0b0d0f; --panel:#0f1216; --text:#e7efe9; --muted:#9fb0a6; --edge:#1f2326;
+    --accent:#8ee8ff; --glow:rgba(142,232,255,.12);
+    --p1:#e9d66b; /* Physical */
+    --p2:#f4a261; /* Biological */
+    --p3:#e76f51; /* Societal */
+    --p4:#2a9d8f; /* Mathematical */
+    --p5:#8ecae6; /* Computational */
+  }
+  html,body{height:100%}
+  body{
+    margin:0; background:radial-gradient(1200px 800px at 50% -10%, #11181f 0%, var(--bg) 45%);
+    color:var(--text); font:15px/1.4 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+  }
+  .wrap{ max-width:1100px; margin:0 auto; padding:24px; }
+  header{ display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px; }
+  .brand{ display:flex; gap:12px; align-items:center; }
+  .logo{ width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,var(--accent),#2dd4bf); box-shadow:0 0 0 6px var(--glow); position:relative; }
+  .logo:after{ content:""; position:absolute; inset:8px; border-radius:8px; background:#0e1317; }
+  h1{ font-size:18px; letter-spacing:.4px; margin:0; font-weight:700; }
+  .muted{ color:var(--muted); }
+
+  .surface{ background:linear-gradient(180deg, #0e1317, #0a0d10); border:1px solid var(--edge); border-radius:16px; box-shadow:0 10px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03); }
+  .board{ position:relative; height:70vh; min-height:520px; display:grid; grid-template-columns:1fr 320px; gap:16px; overflow:hidden; }
+  @media (max-width: 900px){ .board{ grid-template-columns:1fr; height:auto; min-height:520px; } }
+
+  .canvas{ position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  svg{ width:100%; height:100%; }
+
+  .panel{ padding:16px 18px; display:flex; flex-direction:column; gap:14px; }
+  .crumbs{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:13px; }
+  .crumbs button{ background:#0f1418; color:var(--muted); border:1px solid var(--edge); padding:6px 10px; border-radius:999px; cursor:pointer; }
+  .crumbs button:hover{ border-color:#2a3340; color:#c9d6cd; }
+  .title{ font-size:18px; font-weight:700; }
+  .desc{ color:var(--muted); font-size:14px; }
+  .bullets{ padding-left:18px; }
+  .bullets li{ margin:4px 0; }
+
+  .legend{ display:flex; gap:8px; flex-wrap:wrap; }
+  .chip{ display:inline-flex; gap:8px; align-items:center; padding:6px 10px; border:1px solid var(--edge); border-radius:999px; font-size:12px; color:var(--muted); }
+  .dot{ width:10px; height:10px; border-radius:999px; }
+
+  /* SVG styles */
+  .ring{ fill:transparent; stroke:url(#gradEdge); stroke-width:1.5; }
+  .poly{ fill:rgba(142,232,255,.06); stroke:var(--accent); stroke-width:2.2; filter:drop-shadow(0 0 12px rgba(142,232,255,.25)); transition:transform .35s ease; }
+  .node{ cursor:pointer; }
+  .node circle{ filter:drop-shadow(0 2px 6px rgba(0,0,0,.45)); }
+  .node text{ font-weight:600; letter-spacing:.2px; text-shadow:0 1px 0 rgba(0,0,0,.35); }
+  .node:hover text{ fill:#ffffff; }
+  .node:hover circle{ opacity:.95; }
+
+  .tip{ position:fixed; pointer-events:none; background:#0d1216; border:1px solid #1f2a33; color:#cfe2d8; padding:8px 10px; border-radius:10px; font-size:12px; box-shadow:0 8px 30px rgba(0,0,0,.45); max-width:280px; transform:translate(-50%, calc(-100% - 12px)); opacity:0; transition:opacity .12s ease; z-index:5; }
+  .tip.show{ opacity:1; }
+
+  .footer{ margin-top:14px; color:var(--muted); font-size:12px; display:flex; justify-content:space-between; align-items:center; padding:10px 14px; }
+  .btn{ appearance:none; border:1px solid var(--edge); background:#0f1418; color:#cfe2d8; padding:8px 12px; border-radius:12px; cursor:pointer; font-weight:600; }
+  .btn:hover{ border-color:#2a3340; }
+
+  /* Subtle enter animation */
+  .fade-in{ animation:fade .35s ease both; }
+  @keyframes fade{ from{ opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <h1>PBSMC — Constraint Map</h1>
+          <div class="muted">Physical · Biological · Societal · Mathematical · Computational</div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="chip"><span class="dot" style="background:var(--p1)"></span>Physical</span>
+        <span class="chip"><span class="dot" style="background:var(--p2)"></span>Biological</span>
+        <span class="chip"><span class="dot" style="background:var(--p3)"></span>Societal</span>
+        <span class="chip"><span class="dot" style="background:var(--p4)"></span>Mathematical</span>
+        <span class="chip"><span class="dot" style="background:var(--p5)"></span>Computational</span>
+      </div>
+    </header>
+
+    <div class="board surface">
+      <div class="canvas">
+        <svg id="viz" viewBox="0 0 1000 800" role="img" aria-label="PBSMC pentagon interactive map">
+          <defs>
+            <linearGradient id="gradEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1f2a33"/>
+              <stop offset="100%" stop-color="#0b1116"/>
+            </linearGradient>
+          </defs>
+          <rect x="0" y="0" width="100%" height="100%" class="ring"/>
+          <g id="layer"></g>
+        </svg>
+        <div id="tooltip" class="tip" hidden></div>
+      </div>
+
+      <aside class="panel">
+        <div class="crumbs" id="crumbs"></div>
+        <div class="title" id="title">PBSMC</div>
+        <div class="desc" id="desc">Click a vertex to drill into its sub-constraints. Use the breadcrumb to go back. Hover any node for a quick summary.</div>
+        <ul class="bullets" id="bullets"></ul>
+        <div class="footer">
+          <div>Tip: press <strong>Backspace</strong> to go up a level.</div>
+          <button class="btn" id="resetBtn" title="Return to top">Reset</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+// --- Data model -------------------------------------------------------------
+// Each node has: id, label, color, description, bullets[], children[]
+const DATA = {
+  id: 'PBSMC', label: 'PBSMC', color: '#8ee8ff',
+  description: 'Envelope of feasible action: Physical, Biological, Societal, Mathematical, Computational.',
+  bullets: [
+    'A decision is feasible iff it does not violate any vertex constraints.',
+    'Trade-offs live on the edges; innovation lives near the center.',
+    'Use PBSMC as a pre-flight check before modeling or acting.'
+  ],
+  children: [
+    {
+      id: 'Physical', label: 'Physical', color: getVar('--p1'),
+      description: 'Energy, matter, causality, and the thermodynamic arrow of time.',
+      bullets: [
+        'No free energy: \u0394U = Q - W (bookkeeping must close).',
+        'Irreversibility: entropy increases in isolated systems.',
+        'Finite propagation: no influence faster than c.'
+      ],
+      children: [
+        { id: '1st Law', label: '1st Law', color: getVar('--p1'), description: 'Energy conservation — internal energy changes via heat and work.', bullets: ['\u0394U = Q - W', 'Accounting identity for any closed model.', 'Violations indicate model bug or measurement leak.'] },
+        { id: '2nd Law', label: '2nd Law', color: getVar('--p1'), description: 'Entropy non-decrease — sets direction and efficiency limits.', bullets: ['\u0394S \u2265 0 (isolated system)', 'Carnot efficiency bound', 'Irreversibility is a cost.'] },
+        { id: '3rd Law', label: '3rd Law', color: getVar('--p1'), description: 'Unattainability of absolute zero — limits cooling and precision.', bullets: ['S \u2192 0 as T \u2192 0', 'Cooling costs explode near 0 K', 'Precision/time trade-offs.'] },
+        { id: 'Relativity', label: 'Relativity', color: getVar('--p1'), description: 'Causality and finite signal speed.', bullets: ['No influence faster than c', 'Latency is a physical tax', 'Energy-mass equivalence constraints'] },
+        { id: 'Quantum', label: 'Quantum', color: getVar('--p1'), description: 'Measurement & uncertainty set hard information limits.', bullets: ['Heisenberg bounds', 'Landauer cost ~ kT ln 2 per bit erased', 'Noise floors and decoherence.'] }
+      ]
+    },
+    {
+      id: 'Biological', label: 'Biological', color: getVar('--p2'),
+      description: 'Metabolism, repair, aging; a living agent with finite reserves.',
+      bullets: [
+        'ATP budget gates action selection.',
+        'Frailty phenotype as early-warning system.',
+        'Sleep, nutrition, and recovery constrain throughput.'
+      ],
+      children: [
+        { id: 'Metabolism', label: 'Metabolism', color: getVar('--p2'), description: 'Energy intake/usage balance.', bullets: ['Basal vs active expenditure', 'Fuel switching constraints', 'Glucose/O2 supply limits'] },
+        { id: 'Homeostasis', label: 'Homeostasis', color: getVar('--p2'), description: 'Sleep, temperature, hydration.', bullets: ['Recovery windows', 'Circadian gating', 'Dehydration risk'] },
+        { id: 'Frailty', label: 'Frailty', color: getVar('--p2'), description: 'Fried phenotype thresholds.', bullets: ['Activity \u2193', 'Grip \u2193', 'Exhaustion \u2191', 'Weight loss', 'Walking speed \u2193'] },
+        { id: 'Repair', label: 'Repair', color: getVar('--p2'), description: 'Allostasis & damage control.', bullets: ['Inflammation load', 'Tissue turnover', 'Recovery debt'] },
+        { id: 'Movement', label: 'Movement', color: getVar('--p2'), description: 'Spatiotemporal agency.', bullets: ['Gait speed ~ global capacity', 'VO2 max bounds', 'Injury risk envelope'] }
+      ]
+    },
+    {
+      id: 'Societal', label: 'Societal', color: getVar('--p3'),
+      description: 'Rules of engagement: rights, contracts, enforcement, and culture.',
+      bullets: [
+        'Legible ownership and liability enable coordination.',
+        'Compliance and reputation set operating bounds.',
+        'Security externalities (privacy, surveillance) matter.'
+      ],
+      children: [
+        { id: 'Property', label: 'Property', color: getVar('--p3'), description: 'Ownership & rights.', bullets: ['Access control', 'IP boundaries', 'Excludability vs commons'] },
+        { id: 'Contract', label: 'Contract', color: getVar('--p3'), description: 'Agreements & obligations.', bullets: ['SLAs, SOWs', 'Break clauses', 'Enforceability'] },
+        { id: 'Liability', label: 'Liability', color: getVar('--p3'), description: 'Harms & responsibility.', bullets: ['Tort & risk allocation', 'Insurance', 'Product safety'] },
+        { id: 'Compliance', label: 'Compliance', color: getVar('--p3'), description: 'Regulatory constraints.', bullets: ['KYC/AML', 'HIPAA/GDPR', 'Export controls'] },
+        { id: 'Governance', label: 'Governance', color: getVar('--p3'), description: 'Decision rights & power.', bullets: ['Boards & bylaws', 'Audits', 'Incentive design'] }
+      ]
+    },
+    {
+      id: 'Mathematical', label: 'Mathematical', color: getVar('--p4'),
+      description: 'Representation of uncertainty, value, and choice under constraint.',
+      bullets: [
+        'No-arbitrage and conservation analogies keep models sane.',
+        'Discounting aligns time & value; convexity bites.',
+        'Optimization is only as good as constraints.'
+      ],
+      children: [
+        { id: 'Probability', label: 'Probability', color: getVar('--p4'), description: 'Aleatory vs epistemic uncertainty.', bullets: ['Calibration', 'Tail risk', 'Dependence structures'] },
+        { id: 'Estimation', label: 'Estimation', color: getVar('--p4'), description: 'Inference under noise.', bullets: ['CIs/credible intervals', 'Bias/variance trade-off', 'Identifiability'] },
+        { id: 'Optimization', label: 'Optimization', color: getVar('--p4'), description: 'Choose best under constraints.', bullets: ['KKT conditions', 'Duality & shadow prices', 'Regret bounds'] },
+        { id: 'Finance', label: 'Finance', color: getVar('--p4'), description: 'Time value and solvency.', bullets: ['PV=\u2211 CF_t/(1+r)^t', 'No-arbitrage', 'Capital adequacy'] },
+        { id: 'Control', label: 'Control', color: getVar('--p4'), description: 'Feedback & stability.', bullets: ['Lyapunov thinking', 'Robust vs adaptive', 'Setpoints & limits'] }
+      ]
+    },
+    {
+      id: 'Computational', label: 'Computational', color: getVar('--p5'),
+      description: 'FLOPs, memory, bandwidth, latency; plus algorithmic complexity.',
+      bullets: [
+        'Work = FLOPs × time, but power & heat bite first.',
+        'Memory/BW bottleneck most pipelines.',
+        'Approximation beats exactness under deadlines.'
+      ],
+      children: [
+        { id: 'Compute', label: 'Compute', color: getVar('--p5'), description: 'Throughput & power.', bullets: ['GPU/TPU budgets', 'Power envelopes', 'Thermal throttling'] },
+        { id: 'Memory', label: 'Memory', color: getVar('--p5'), description: 'Capacity & locality.', bullets: ['RAM/VRAM limits', 'Cache hierarchy', 'OOM failure modes'] },
+        { id: 'Bandwidth', label: 'Bandwidth', color: getVar('--p5'), description: 'I/O and interconnect.', bullets: ['PCIe/NVLink', 'Disk/Net I/O', 'Shard/replicate trade-offs'] },
+        { id: 'Latency', label: 'Latency', color: getVar('--p5'), description: 'Propagation & queuing.', bullets: ['P99 vs average', 'Tail amplification', 'Topology matters'] },
+        { id: 'Algorithms', label: 'Algorithms', color: getVar('--p5'), description: 'Complexity & heuristics.', bullets: ['Big-O realities', 'Anytime algorithms', 'Approximation schemes'] }
+      ]
+    }
+  ]
+};
+
+function getVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+// --- Geometry ---------------------------------------------------------------
+function pentagonPoints(cx, cy, r, rotationDeg = -90){
+  const pts = [];
+  for(let i=0;i<5;i++){
+    const a = (rotationDeg + i*72) * Math.PI/180;
+    pts.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+  }
+  return pts;
+}
+
+function centroid(points){
+  let x=0,y=0; for(const p of points){ x+=p[0]; y+=p[1]; } return [x/points.length, y/points.length];
+}
+
+// --- Rendering -------------------------------------------------------------
+const layer = document.getElementById('layer');
+const tip = document.getElementById('tooltip');
+const titleEl = document.getElementById('title');
+const descEl = document.getElementById('desc');
+const bulletsEl = document.getElementById('bullets');
+const crumbsEl = document.getElementById('crumbs');
+const resetBtn = document.getElementById('resetBtn');
+
+const stack = []; // breadcrumb stack of nodes
+let current = DATA; // current node
+
+function colorForIndex(i){
+  const pal = [getVar('--p1'), getVar('--p2'), getVar('--p3'), getVar('--p4'), getVar('--p5')];
+  return pal[i%pal.length];
+}
+
+function clearLayer(){
+  while(layer.firstChild) layer.removeChild(layer.firstChild);
+}
+
+function renderPanel(node){
+  titleEl.textContent = node.label;
+  descEl.textContent = node.description || '';
+  bulletsEl.innerHTML = '';
+  if(node.bullets && node.bullets.length){
+    for(const b of node.bullets){
+      const li=document.createElement('li'); li.textContent=b; bulletsEl.appendChild(li);
+    }
+  }
+  // breadcrumbs
+  crumbsEl.innerHTML = '';
+  if(stack.length){
+    const rootBtn = document.createElement('button');
+    rootBtn.textContent = 'PBSMC';
+    rootBtn.onclick = ()=>{ navigateTo(DATA, true); };
+    crumbsEl.appendChild(rootBtn);
+    for(let i=0;i<stack.length;i++){
+      const btn = document.createElement('button');
+      btn.textContent = stack[i].label;
+      btn.onclick = ()=>{ while(stack.length>i+1) stack.pop(); navigateTo(stack.pop(), false, true); };
+      crumbsEl.appendChild(btn);
+    }
+  }
+}
+
+function render(node){
+  clearLayer();
+  renderPanel(node);
+
+  const w = 1000, h = 800;
+  const cx = w/2, cy = h/2 + 10;
+  const R = Math.min(w,h)*0.32;
+
+  // Outer pentagon for current view
+  const outerPts = pentagonPoints(cx, cy, R);
+  const poly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  poly.setAttribute('points', outerPts.map(p=>p.join(',')).join(' '));
+  poly.setAttribute('class','poly fade-in');
+  layer.appendChild(poly);
+
+  // Nodes at vertices
+  const kids = node.children || [];
+  const labels = kids.length === 5 ? kids : (kids.length ? kids : []);
+  const pts = outerPts;
+
+  labels.forEach((child, i)=>{
+    const [x,y] = pts[i];
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('class','node fade-in');
+    g.setAttribute('data-index', String(i));
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx', x); circle.setAttribute('cy', y);
+    circle.setAttribute('r', 18);
+    circle.setAttribute('fill', child.color || colorForIndex(i));
+    circle.setAttribute('stroke', '#0a0f13'); circle.setAttribute('stroke-width', '1.5');
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+    text.setAttribute('x', x); text.setAttribute('y', y - 28);
+    text.setAttribute('fill', '#cfe2d8');
+    text.setAttribute('font-size','15');
+    text.setAttribute('text-anchor','middle');
+    text.textContent = child.label;
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    const [cx0,cy0] = centroid(pts);
+    line.setAttribute('x1', cx0); line.setAttribute('y1', cy0);
+    line.setAttribute('x2', x); line.setAttribute('y2', y);
+    line.setAttribute('stroke', 'url(#gradEdge)'); line.setAttribute('stroke-width','1');
+
+    g.appendChild(line);
+    g.appendChild(circle);
+    g.appendChild(text);
+
+    // interaction
+    g.addEventListener('click', ()=>{
+      if(child.children && child.children.length){
+        stack.push(node);
+        navigateTo(child);
+      } else {
+        // leaf: just update side panel with details
+        renderPanel(child);
+      }
+    });
+
+    g.addEventListener('mousemove', (ev)=> showTip(ev, child));
+    g.addEventListener('mouseleave', hideTip);
+
+    layer.appendChild(g);
+  });
+}
+
+function showTip(ev, d){
+  tip.innerHTML = `<strong>${d.label}</strong><br><span class="muted">${(d.description||'').replace(/</g,'&lt;')}</span>`;
+  const rect = ev.currentTarget.getBoundingClientRect();
+  const x = rect.left + rect.width/2; const y = rect.top;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  tip.hidden = false; tip.classList.add('show');
+}
+function hideTip(){ tip.classList.remove('show'); tip.hidden = true; }
+
+function navigateTo(node, resetStack=false, fromBreadcrumb=false){
+  if(resetStack){ stack.length = 0; }
+  current = node; render(node);
+}
+
+resetBtn.addEventListener('click', ()=>{ stack.length=0; navigateTo(DATA,true); });
+window.addEventListener('keydown', (e)=>{
+  if(e.key === 'Backspace' && stack.length){
+    e.preventDefault(); const parent = stack.pop(); navigateTo(parent);
+  }
+});
+
+// kick off
+render(DATA);
+</script>
+</body>
+</html>
